@@ -7,7 +7,7 @@
 <script>
 // ---- self-update: checks the public mirror when online, keeps the newest build on this computer ----
 // Newer build saved earlier -> run that instead of this file. Add ?local to the address to skip it.
-var TT_BUILD=1796317179097;
+var TT_BUILD=1796328000000;
 (function(){
   var REMOTE="https://raw.githubusercontent.com/blsxf/express-pawn-tools/main/tagtool/", KEY="tagtool.update";
   function db(){ return new Promise(function(res,rej){ var r=indexedDB.open("tagtool",1);
@@ -1759,7 +1759,11 @@ function toTag(r){
   for(const f of MODEL_FIXES){ if((!f.brand||f.brand.test(brand)) && f.model.test(model)){ model=model.replace(f.model,f.to).trim(); if(f.brandTo) brand=f.brandTo; } }
   // General Merchandise: what it is + notes, read from the item part of the description (before W/)
   const dU=pipeW(r.desc).toUpperCase(), wi=dU.search(/(?:^|[\s|(])(?:W\s*\/(?!\s*O\b)|WITH\b(?!OUT)|INCL(?:UDES?|\.)?\b|COMES WITH\b)/), item=wi>=0?dU.slice(0,wi):dU;
-  const tools=Math.max(toolCount(item),toolCount(String(r.mfr+" "+r.model).toUpperCase()));
+  const explicitKit=item.match(/\b(\d{1,3})\s*-?\s*(?:PC|PCS|PIECES?)\s*(?:COMBO\s*)?(?:KIT|SET)\b/);
+  const compactKit=/\b(?:combination tool set|tool kit|tool set)\b/i.test(r.category||"")&&explicitKit&&/^SET\s+\d+$/i.test(model);
+  if(compactKit) model="";
+  if(/^Milwaukee Tools?$/i.test(brand)) brand="Milwaukee";
+  const tools=explicitKit?+explicitKit[1]:Math.max(toolCount(item),toolCount(String(r.mfr+" "+r.model).toUpperCase()));
   const wo={}, w=itemWhat(item,r.mfr,mRaw,r.category,tools,wo), what=w||"", notes=itemNotes(item,mRaw,tools>=2,r.category);
   // condition: Bravo's Quality column, or the description says new ("NIB")
   const quality=String(r.quality||"").trim()||(/\bNIB\b|\bNEW IN (?:THE )?BOX\b|\bBRAND NEW\b/.test(dU)?"NEW":"");
