@@ -7,7 +7,7 @@
 <script>
 // ---- self-update: checks the public mirror when online, keeps the newest build on this computer ----
 // Newer build saved earlier -> run that instead of this file. Add ?local to the address to skip it.
-var TT_BUILD=1795785722198;
+var TT_BUILD=1796317179097;
 (function(){
   var REMOTE="https://raw.githubusercontent.com/blsxf/express-pawn-tools/main/tagtool/", KEY="tagtool.update";
   function db(){ return new Promise(function(res,rej){ var r=indexedDB.open("tagtool",1);
@@ -173,7 +173,8 @@ const CONFIG = {
         {label:'9 per sheet (small)', w:3.0, h:2.65, orient:"landscape"},
         {label:'12 per sheet (compact)', w:2.625, h:2.65, orient:"landscape"},   // narrowest that still fits the 2.5" barcode sticker
         {label:'6 per sheet (wide)', w:5.25, h:2.65, orient:"landscape"},       // computers
-        {label:'8 per sheet (wide, short)', w:5.25, h:2.0, orient:"landscape"}, // TVs, monitors
+        {label:'8 per sheet (wide, short)', w:5.25, h:2.0, orient:"landscape"}, // monitors
+        {label:'2 per sheet (TV)', w:10.5, h:4.0, orient:"landscape"},       // TVs
       ],
     },
   },
@@ -192,7 +193,7 @@ const CONFIG = {
      extrasOnFront:true},   // front: Express Pawn logo + brand + model/what + notes + price + Sales Tax Included!; back: layaway + extras + barcode
     // Electronics: each has its own tag design (design: drawing code in src/types.js DESIGNS), upgraded 11-27-2026 with Express Pawn logo.
     // categories must match Bravo's whole category ("Monitor/Speakers" is a speaker set, not a monitor).
-    {id:"tv",       cat:"guns", group:"Electronics", name:"TVs",       design:"tv",       size:5, designDate:"2026-11-27", extrasOnFront:true,
+    {id:"tv",       cat:"guns", group:"Electronics", name:"TVs",       design:"tv",       size:6, designDate:"2026-11-27", extrasOnFront:true,
      categories:"TV|TVs|Television|Televisions|Flat Panel Television|LED Television|LCD Television|Smart TV"},
     {id:"computer", cat:"guns", group:"Electronics", name:"Computers", design:"computer", size:4, designDate:"2026-11-27", extrasOnFront:true,
      categories:"Computer|Computers|Laptop|Laptops|Laptop Computer|Desktop Computer|Notebook Computer|All-in-One Computer|Chromebook|Gaming Laptop"},
@@ -2751,6 +2752,9 @@ let SUB=null, menuCat=null, editing_=null;
 // tag types: built-in (CONFIG.tagTypes) + shared ones (added/edited/deleted in the Sizes menu)
 // (a shared copy keeps built-in fields it doesn't have, e.g. group / extrasOnFront on an older saved copy)
 const subs=()=>{ const m=new Map(CONFIG.tagTypes.map(x=>[x.id,x])); (SH.data.tagTypes||[]).forEach(x=>m.set(x.id,{...m.get(x.id),...x}));
+  // TVs have a fixed print format; older shared copies must not restore their obsolete 8-up size.
+  const tv=m.get("tv"), builtin=CONFIG.tagTypes.find(x=>x.id==="tv");
+  if(tv&&builtin) m.set("tv",{...tv,size:builtin.size});
   return [...m.values()].filter(x=>!x.deleted&&TYPES[x.cat]&&!(CONFIG.retiredTypes||[]).includes(x.id)); };
 // Sizes menu heading: General Merchandise sits apart from Guns, though it prints with the same template
 const grp=x=>x.group||TYPES[x.cat].name;
