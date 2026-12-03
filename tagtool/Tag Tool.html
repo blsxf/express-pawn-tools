@@ -7,7 +7,7 @@
 <script>
 // ---- self-update: checks the public mirror when online, keeps the newest build on this computer ----
 // Newer build saved earlier -> run that instead of this file. Add ?local to the address to skip it.
-var TT_BUILD=1796328000000;
+var TT_BUILD=1796328000001;
 (function(){
   var REMOTE="https://raw.githubusercontent.com/blsxf/express-pawn-tools/main/tagtool/", KEY="tagtool.update";
   function db(){ return new Promise(function(res,rej){ var r=indexedDB.open("tagtool",1);
@@ -174,7 +174,7 @@ const CONFIG = {
         {label:'12 per sheet (compact)', w:2.625, h:2.65, orient:"landscape"},   // narrowest that still fits the 2.5" barcode sticker
         {label:'6 per sheet (wide)', w:5.25, h:2.65, orient:"landscape"},       // computers
         {label:'8 per sheet (wide, short)', w:5.25, h:2.0, orient:"landscape"}, // monitors
-        {label:'2 per sheet (TV)', w:10.5, h:4.0, orient:"landscape"},       // TVs
+        {label:'2 per sheet (wide)', w:10.5, h:4.0, orient:"landscape"},       // TVs
       ],
     },
   },
@@ -191,6 +191,8 @@ const CONFIG = {
     {id:"rifle",   cat:"guns", name:"Long Guns", size:0, designDate:"2026-11-19", categories:"Rifle|Shotgun"},
     {id:"general", cat:"guns", group:"General Merchandise", name:"General Merchandise", design:"general", size:3, designDate:"2026-11-27",   // same small format as Handguns
      extrasOnFront:true},   // front: Express Pawn logo + brand + model/what + notes + price + Sales Tax Included!; back: layaway + extras + barcode
+    {id:"rifle-wide", cat:"guns", name:"Wall Display", size:6, wideOf:"rifle", designDate:"2026-12-03"},
+    {id:"general-wide", cat:"guns", group:"General Merchandise", name:"Large Merchandise", design:"general", size:6, wideOf:"general", extrasOnFront:true, designDate:"2026-12-03"},
     // Electronics: each has its own tag design (design: drawing code in src/types.js DESIGNS), upgraded 11-27-2026 with Express Pawn logo.
     // categories must match Bravo's whole category ("Monitor/Speakers" is a speaker set, not a monitor).
     {id:"tv",       cat:"guns", group:"Electronics", name:"TVs",       design:"tv",       size:6, designDate:"2026-11-27", extrasOnFront:true,
@@ -2207,6 +2209,11 @@ function brandLogoFor(brand,overrideMap){
 function barColor(c){ return c==="red"?C_RED():c==="navy"?C.navy:null; }
 function tplDefaults(kindId,designName){
   const d=designName||(kindId==="general"?"general":kindId==="tv"||kindId==="monitor"||kindId==="computer"?kindId:"");
+  if(kindId==="general-wide") return {
+    topBarColor:"navy", topBarText:W_.frontLayaway||"Sales Tax Included!",
+    bottomBarColor:"none", bottomBarText:"", brandAlign:"center", brandMode:"logo",
+    showShopLogo:!!LAY.showLogo, priceScale:1, layawayMode:"front",
+  };
   if(d==="general") return {
     topBarColor:"navy", topBarText:W_.frontTopLayaway||"Layaway Plan on Back!",
     bottomBarColor:"red", bottomBarText:W_.frontLayaway||"Sales Tax Included!",
@@ -2757,13 +2764,16 @@ let SUB=null, menuCat=null, editing_=null;
 // (a shared copy keeps built-in fields it doesn't have, e.g. group / extrasOnFront on an older saved copy)
 const subs=()=>{ const m=new Map(CONFIG.tagTypes.map(x=>[x.id,x])); (SH.data.tagTypes||[]).forEach(x=>m.set(x.id,{...m.get(x.id),...x}));
   // TVs have a fixed print format; older shared copies must not restore their obsolete 8-up size.
-  const tv=m.get("tv"), builtin=CONFIG.tagTypes.find(x=>x.id==="tv");
-  if(tv&&builtin) m.set("tv",{...tv,size:builtin.size});
+  for(const builtin of CONFIG.tagTypes.filter(x=>x.id==="tv"||x.wideOf)){
+    const saved=m.get(builtin.id); if(saved) m.set(builtin.id,{...saved,size:builtin.size,...(builtin.wideOf?{wideOf:builtin.wideOf,categories:undefined,deleted:false}:{})});
+  }
   return [...m.values()].filter(x=>!x.deleted&&TYPES[x.cat]&&!(CONFIG.retiredTypes||[]).includes(x.id)); };
 // Sizes menu heading: General Merchandise sits apart from Guns, though it prints with the same template
 const grp=x=>x.group||TYPES[x.cat].name;
 // own tag (design set: TVs, Computers, Monitors): fixed size, no editing; General Merchandise keeps size choices
-const fixed=x=>!!(x&&x.design&&x.design!=="general");
+const fixed=x=>!!(x&&(x.wideOf||x.design&&x.design!=="general"));
+// Explicit layout choice; never infer display placement from an inventory category.
+function wideLayoutPair(id,list){ const k=list.find(x=>x.id===id), base=k&&k.wideOf||id, wide=list.find(x=>x.wideOf===base); return wide?{base,wide:wide.id}:null; }
 const sampleOf=id=>(SH.data.samples||[]).find(s=>s.id===id&&!s.deleted&&s.data);
 // The sample is the spec: when a type's sample is newer than its design (CONFIG.tagTypes designDate),
 // the design gets rebuilt to match it. Until then the menu and Edit panel flag it.
@@ -2855,7 +2865,7 @@ function renderMenu(){
       <div class="tebtns">${e.isNew?"":'<button class="link" id="teDel">Delete</button>'}<button class="chip" id="teCancel">Cancel</button><button class="btn primary" id="teSave">Save</button></div></div>`;
   } else {
     right=list.filter(x=>grp(x)===menuCat).map(x=>`<div class="sub"><button class="pickSub" data-ed="${x.id}">${esc(x.name)}${needsDesign(x)?'<span class="newsample">new sample</span>':""}${fixed(x)?"":`<small>${esc((TYPES[x.cat].sizes[x.size]||TYPES[x.cat].sizes[0]).label)}${x.categories?" · "+esc(x.categories.split("|").slice(0,3).join(", ")):""}</small>`}</button><button class="ed" data-ed="${x.id}" title="${fixed(x)?"Sample tag":"Edit"}">✎</button></div>`).join("")
-      +(list.some(x=>grp(x)===menuCat&&fixed(x))?"":`<button class="addsub" id="subAdd">+ New</button>`);
+      +(list.some(x=>grp(x)===menuCat&&fixed(x)&&!x.wideOf)?"":`<button class="addsub" id="subAdd">+ New</button>`);
   }
   M.innerHTML=`<div class="cats">${cats}</div><div class="subs">${right}</div>`;
   M.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{ menuCat=b.dataset.cat; editing_=null; renderMenu(); });
@@ -3073,11 +3083,12 @@ function openDrawer(html,wide){ $("drawer").classList.toggle("wide",!!wide); $("
 function closeDrawer(){ $("drawer").hidden=true; $("drawer").classList.remove("wide"); $("shade").hidden=true; editIdx=-1; if(typeof TPL!=="undefined"&&TPL&&TPL.close) TPL.close(); }
 $("shade").onclick=closeDrawer;
 function openEditor(i){
-  editIdx=i; const t=tags[i], s=settings(t.kind), two=twoSided(), kd=kindOf(t.kind);
+  editIdx=i; const t=tags[i], s=settings(t.kind), two=twoSided(), kd=kindOf(t.kind), widePair=wideLayoutPair(kd.id,kinds());
   const f=(k,l,v,mode)=>`<div class="field"><label>${esc(l)}</label><input data-k="${k}" value="${esc(v)}" ${mode?'inputmode="decimal"':""}></div>`;
   openDrawer(`<div class="top"><h3>${t.hand&&!t.price?"New tag":"Edit tag"}</h3><button class="x" id="edX">✕</button></div>
     <div class="body">
-      <div class="kindrow">${kinds().filter(x=>!x.tg).map(x=>`<button class="chip${x.id===kd.id?" on":""}" data-kind="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>
+      <div class="kindrow">${kinds().filter(x=>!x.tg&&!x.wideOf).map(x=>`<button class="chip${x.id===(widePair?widePair.base:kd.id)?" on":""}" data-kind="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>
+      ${widePair?`<label style="display:flex;align-items:center;gap:8px;padding:8px 0"><input type="checkbox" id="edWide" ${kd.id===widePair.wide?"checked":""}>${widePair.base==="rifle"?"Wall display":"Large merchandise"} — 2 wide tags per sheet</label>`:""}
       ${(sm=>sm&&/^data:image/.test(sm.data)?`<div class="raw">New sample for ${esc(kd.name)}: the tag below gets rebuilt to match it</div><img class="edsample" src="${sm.data}" alt="">`:"")(needsDesign(kd)&&sampleOf(kd.id))}
       <div class="sides">${two?"<span>Front</span>":""}<canvas id="edFront"></canvas>${two?'<span>Back</span><canvas id="edBack"></canvas>':""}</div>
       ${(D=>D.fields?D.fields.map(x=>f(x[0],x[1],t[x[0]]||D.def(t)[x[0]]||"")).join(""):   // electronics: their own boxes
@@ -3103,6 +3114,10 @@ function openEditor(i){
       +esc("Prints: "+fmt$(l.total)+" · Down "+fmt$(l.down)+" · "+fmt$(l.monthly)+"/mo"+(layOver(t)?"":" (blank = usual ×1.10)"));
     const ph=document.querySelector('#drawer input[data-k="layTotal"]'); if(ph) ph.placeholder=fmt$(layaway(t.price||0).total)+" (usual)"; };
   draw(); inc(); lay();
+  if($("edWide")) $("edWide").onchange=()=>{
+    t.kind=$("edWide").checked?widePair.wide:widePair.base;
+    rememberEdit(t,"kind",1); view(); openEditor(i);
+  };
   $("drawer").querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{
     if(t.kind===b.dataset.kind) return; t.kind=b.dataset.kind; rememberEdit(t,"kind"); if(!t.extras) useAccessories(t); view(); openEditor(i); });
   $("drawer").querySelectorAll("input[data-k]").forEach(inp=>inp.oninput=()=>{
@@ -3128,7 +3143,7 @@ function openEditor(i){
   if($("edDel")) $("edDel").onclick=()=>{ tags.splice(i,1); closeDrawer(); view(); };
   $("edHelp").onclick=()=>openHelp(i);
   $("edX").onclick=closeDrawer; $("edDone").onclick=()=>{ prawn("edit"); closeDrawer(); };
-  const first=$("drawer").querySelector("input"); if(first) setTimeout(()=>first.focus(),50);
+  const first=$("drawer").querySelector("input[data-k]"); if(first) setTimeout(()=>first.focus(),50);
 }
 
 // ---------- Layaway box (11-25-2026): staff's hand-written layaway totals off the Price Items sheet, typed in one go ----------
