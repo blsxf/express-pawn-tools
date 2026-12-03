@@ -7,7 +7,7 @@
 <script>
 // ---- self-update: checks the public mirror when online, keeps the newest build on this computer ----
 // Newer build saved earlier -> run that instead of this file. Add ?local to the address to skip it.
-var TT_BUILD=1796328000001;
+var TT_BUILD=1796328000002;
 (function(){
   var REMOTE="https://raw.githubusercontent.com/blsxf/express-pawn-tools/main/tagtool/", KEY="tagtool.update";
   function db(){ return new Promise(function(res,rej){ var r=indexedDB.open("tagtool",1);
@@ -2484,7 +2484,57 @@ function epPlan(g,x,y,W,H,t,compact=false){
 // General Merchandise front (parameter-driven via Tag Template Tool):
 // Default: top navy "Layaway Plan on Back!" bar, centered brand (or logo), model + what, notes,
 // big yellow price, bottom red "Sales Tax Included!" bar. Back: drawGunBack (or drawElecBack when layawayMode === "front").
+// Wide display reference: original Excel tags, with a clear header, large payments,
+// and a full-width price band. Keep all calculations in layOf(), not template formulas.
+function drawWideLayaway(g,x,y,t,s,kind){
+  const {W,H}=tagBox(s), p=W*.035, iw=W-2*p, tpl=tplOf(s), l=layOf(t);
+  const fit=t.fit||{}, model=fit.model||t.model||"", what=String(t.what||"").trim();
+  const title=kind==="tv"?elecText(t,"tv").title:
+    [fit.brand||t.brand,model,what&&!String(model).toLowerCase().includes(what.toLowerCase())?what:""].filter(Boolean).join(" ");
+  const spec=kind==="tv"?elecText(t,"tv").specs:t.notes;
+  g.role("bg"); g.rect(x,y,W,H,C.white);
+  epBrand(g,x+p,y+H*.025,iw*.19,H*.165,true);
+  epCell(g,"model",title,x+p+iw*.22,y+H*.02,iw*.78,H*.18,H*.15,C.navy,"left");
+  if(spec) epCell(g,"caliber",spec,x+p+iw*.22,y+H*.197,iw*.78,H*.065,H*.06,C.navy,"left");
+  epRule(g,x+p,y+H*.27,iw);
+  const rw=iw*.68, rh=H*.145;
+  const labels=["LAYAWAY","DOWN","MONTHLY"], vals=[l.total,l.down,l.monthly];
+  for(let i=0;i<3;i++){
+    const yy=y+H*.28+i*rh;
+    epCell(g,"eLabel",labels[i],x+p,yy,rw*.43,rh,H*.063,C.navy,"left");
+    epCell(g,["total","down","monthly"][i],fmt$(vals[i]),x+p+rw*.43,yy,rw*.55,rh,H*.119,C.navy,"right");
+    if(i<2) epRule(g,x+p,yy+rh,rw);
+  }
+  g.role(""); g.rect(x+p+iw*.71,y+H*.30,iw*.003,H*.39,C.navy);
+  epCell(g,"eTax",tpl.elecTaxText||W_.elecTax||"SALES TAX INCLUDED",x+p+iw*.75,y+H*.33,iw*.25,H*.15,H*.06,C.navy,"center");
+  epCell(g,"eLabel",(CONFIG.layaway.months||12)+"-MONTH",x+p+iw*.75,y+H*.50,iw*.25,H*.08,H*.055,C.navy,"center");
+  epCell(g,"eLabel","LAYAWAY",x+p+iw*.75,y+H*.59,iw*.25,H*.08,H*.055,C.navy,"center");
+  g.role(""); g.rect(x,y+H*.73,W,H*.27,C.yellow);
+  epCell(g,"eLabel","OUR PRICE",x+p,y+H*.73,iw*.27,H*.27,H*.08,C.navy,"left");
+  epCell(g,"price",kind==="tv"?fmtC(t.price):fmtP(t.price),x+p+iw*.27,y+H*.73,iw*.67,H*.27,H*.23,C.navy,"center");
+  epOutline(g,x,y,W,H);
+}
+// The original wall display reference uses a horizontal payment row, not three stacked rows.
+function drawWideWallDisplay(g,x,y,t,s){
+  const {W,H}=tagBox(s), p=W*.035, iw=W-2*p, tpl=tplOf(s), l=layOf(t), fit=t.fit||{};
+  g.role("bg"); g.rect(x,y,W,H,C.white);
+  epBrand(g,x+p,y+H*.018,iw*.19,H*.14,true);
+  epCell(g,"eTax",W_.elecTax||"SALES TAX INCLUDED",x+p+iw*.67,y+H*.025,iw*.33,H*.13,H*.06,C.navy,"right");
+  epRule(g,x+p,y+H*.17,iw);
+  epCell(g,"model",[fit.brand||t.brand,fit.model||t.model].filter(Boolean).join(" "),x+p,y+H*.18,iw,H*.22,H*.18,C.navy,"center");
+  epCell(g,"caliber",fit.caliber||t.caliber,x+p,y+H*.40,iw,H*.13,H*.11,C.navy,"center");
+  g.role(""); g.rect(x,y+H*.54,W,H*.23,C.yellow);
+  epCell(g,"price",fmtP(t.price),x+p,y+H*.54,iw,H*.23,H*.21,C.navy,"center");
+  const yy=y+H*.77, hh=H*.23, cw=iw/3;
+  g.role(""); g.rect(x,yy,W,hh,C.navy);
+  for(const [i,label,value,role] of [[0,"LAYAWAY",l.total,"total"],[1,"DOWN",l.down,"down"],[2,"MONTHLY",l.monthly,"monthly"]]){
+    epCell(g,"eLabel",label,x+p+i*cw,yy+hh*.04,cw,hh*.30,hh*.24,C.white,"center");
+    epCell(g,role,fmt$(value),x+p+i*cw,yy+hh*.34,cw,hh*.63,hh*.51,C.white,"center");
+  }
+  epOutline(g,x,y,W,H);
+}
 function drawGeneralFront(g,x,y,t,s){
+  if(s.kindId==="general-wide") return drawWideLayaway(g,x,y,t,s,"general");
   const {W,H,k,pad}=tagBox(s), p=W*.05, iw=W-2*p, F=LAY.front, tpl=tplOf(s);
   g.role("bg"); g.rect(x,y,W,H,C.white);
   const topCol=barColor(tpl.topBarColor), hasTopBar=!!(topCol&&String(tpl.topBarText||"").trim());
@@ -2523,7 +2573,7 @@ function drawGeneralFront(g,x,y,t,s){
 }
 function drawGeneralBack(g,x,y,t,s){
   const tpl=tplOf(s);
-  return (tpl.layawayMode==="front"?drawElecBack:drawGunBack)(g,x,y,t,s);
+  return (s.kindId==="general-wide"?drawGunBack:tpl.layawayMode==="front"?drawElecBack:drawGunBack)(g,x,y,t,s);
 }
 // TV and monitor front (11-27-2026): header | tax note, title + specs, yellow Our Price | navy 12-Month Layaway
 function drawScreenFront(g,x,y,t0,s,kind){
@@ -2542,7 +2592,7 @@ function drawScreenFront(g,x,y,t0,s,kind){
   epPlan(g,x+left,yb,W-left,hb,t);
   epOutline(g,x,y,W,H);
 }
-function drawTvFront(g,x,y,t,s){ drawScreenFront(g,x,y,t,s,"tv"); }
+function drawTvFront(g,x,y,t,s){ drawWideLayaway(g,x,y,t,s,"tv"); }
 function drawMonitorFront(g,x,y,t,s){ drawScreenFront(g,x,y,t,s,"monitor"); }
 // Computer front (11-27-2026): header | tech banner, title + item #, 2-col specs, yellow Out the Door Price | navy 12-Month Layaway
 function drawComputerFront(g,x,y,t0,s){
@@ -2588,7 +2638,7 @@ const design=s=>DESIGNS[s&&s.design]||{};
 const TYPE_CODE = {
   guns: {
     parse:    lines => parseRows(lines).map(toTag),          // proven gun cleanup in core.js
-    draw:     (g,x,y,t,s)=>(design(s).front||drawGunFront)(g,x,y,t,s),
+    draw:     (g,x,y,t,s)=>(s.kindId==="rifle-wide"?drawWideWallDisplay:design(s).front||drawGunFront)(g,x,y,t,s),
     drawBack: (g,x,y,t,s)=>(design(s).back||drawGunBack)(g,x,y,t,s),
   },
 };
