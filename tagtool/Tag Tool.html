@@ -7,7 +7,7 @@
 <script>
 // ---- self-update: checks the public mirror when online, keeps the newest build on this computer ----
 // Newer build saved earlier -> run that instead of this file. Add ?local to the address to skip it.
-var TT_BUILD=1796522944718;
+var TT_BUILD=1796908120323;
 (function(){
   var REMOTE="https://raw.githubusercontent.com/blsxf/express-pawn-tools/main/tagtool/", KEY="tagtool.update";
   function db(){ return new Promise(function(res,rej){ var r=indexedDB.open("tagtool",1);
@@ -100,6 +100,7 @@ const CONFIG = {
     header:      22,      // navy LAYAWAY! band on the back
     lineWeight: .013,     // grid line thickness (share of tag width)
     barcodeH:    1.05,    // blank space kept at the bottom of the back for the 2.5" x 1" sticker, inches
+    wallScale:   1.30,    // wall gun + TV tag height: 4.0" x this (1.30 = 5.2"; width stays 10.5"). Max ~1.9 (fills the page)
     extras:      34,      // extras row on the back (blank when the gun has none, so every back matches)
     // white edge around the BACK of each tag, inches. Two-sided printers never land the back
     // exactly behind the front (this one moves ~1/16" from sheet to sheet). The back has no
@@ -175,7 +176,10 @@ const CONFIG = {
         {label:'12 per sheet (compact)', w:2.625, h:2.65, orient:"landscape"},   // narrowest that still fits the 2.5" barcode sticker
         {label:'6 per sheet (wide)', w:5.25, h:2.65, orient:"landscape"},       // computers
         {label:'8 per sheet (wide, short)', w:5.25, h:2.0, orient:"landscape"}, // monitors
-        {label:'2 per sheet (wide)', w:10.5, h:4.0, orient:"landscape"},       // TVs
+        {label:'2 per sheet (wide)', w:10.5, h:4.0, orient:"landscape"},       // Large Merchandise
+        // Wall guns + TVs (12-10-2026): one per sheet, 4.0" x layout.wallScale tall, at the top of the page.
+        // The rest of the page stays blank for now (later: small merch tags there).
+        {label:'1 per sheet (wall)', w:10.5, h:4.0, hScale:"wallScale", top:true, orient:"landscape"},
       ],
     },
   },
@@ -192,11 +196,11 @@ const CONFIG = {
     {id:"rifle",   cat:"guns", name:"Long Guns", size:0, designDate:"2026-11-19", categories:"Rifle|Shotgun"},
     {id:"general", cat:"guns", group:"General Merchandise", name:"General Merchandise", design:"general", size:3, designDate:"2026-11-27",   // same small format as Handguns
      extrasOnFront:true},   // front: Express Pawn logo + brand + model/what + notes + price + Sales Tax Included!; back: layaway + extras + barcode
-    {id:"rifle-wide", cat:"guns", name:"Wall Display", size:6, wideOf:"rifle", designDate:"2026-12-03"},
+    {id:"rifle-wide", cat:"guns", name:"Wall Display", size:7, wideOf:"rifle", designDate:"2026-12-03"},
     {id:"general-wide", cat:"guns", group:"General Merchandise", name:"Large Merchandise", design:"general", size:6, wideOf:"general", extrasOnFront:true, designDate:"2026-12-03"},
     // Electronics: each has its own tag design (design: drawing code in src/types.js DESIGNS), upgraded 11-27-2026 with Express Pawn logo.
     // categories must match Bravo's whole category ("Monitor/Speakers" is a speaker set, not a monitor).
-    {id:"tv",       cat:"guns", group:"Electronics", name:"TVs",       design:"tv",       size:6, designDate:"2026-11-27", extrasOnFront:true,
+    {id:"tv",       cat:"guns", group:"Electronics", name:"TVs",       design:"tv",       size:7, designDate:"2026-11-27", extrasOnFront:true,
      categories:"TV|TVs|Television|Televisions|Flat Panel Television|LED Television|LCD Television|Smart TV"},
     {id:"computer", cat:"guns", group:"Electronics", name:"Computers", design:"computer", size:4, designDate:"2026-11-27", extrasOnFront:true,
      categories:"Computer|Computers|Laptop|Laptops|Laptop Computer|Desktop Computer|Notebook Computer|All-in-One Computer|Chromebook|Gaming Laptop"},
@@ -2031,8 +2035,11 @@ function prnxXmlLines(xml){
 function layoutGrid(s){
   const M=18, PW=s.portrait?612:792, PH=s.portrait?792:612;
   const cols=Math.max(1,Math.floor((PW-2*M+0.5)/s.W)), rows=Math.max(1,Math.floor((PH-2*M+0.5)/s.H));
-  return {cols,rows,per:cols*rows,land:!s.portrait,ox:(PW-cols*s.W)/2,oy:(PH-rows*s.H)/2};
+  // top: tags sit at the top margin (not centered), so the leftover strip is one piece at the bottom
+  return {cols,rows,per:cols*rows,land:!s.portrait,ox:(PW-cols*s.W)/2,oy:s.top?M:(PH-rows*s.H)/2};
 }
+// A sheet size's tag height in inches: h, times a layout knob when the size names one (hScale, e.g. wall tags)
+const sizeH = z => z.h*(z.hScale?(+CONFIG.layout[z.hScale]||1):1);
 // Turning a landscape layout onto a portrait page (jsPDF thinks the page is 612 x 792).
 // Fronts turn one way, backs the other; with the mirrored column that puts every back right
 // behind its front, upright when you turn the tag over left-to-right.
@@ -2608,10 +2615,12 @@ function drawWideLayaway(g,x,y,t,s,kind){
   const rowTop=y+H*.248, bodyH=H*.482, rh=bodyH/3;
   const lw=iw*.29, nw=iw*.39, rx=x+p+lw+nw+iw*.02, rBoxW=iw*.30;
   const labels=["LAYAWAY:","DOWN:","MONTHLY:"], vals=[l.total,l.down,l.monthly], roles=["total","down","monthly"];
+  // One size for all three labels and one for all three figures (12-10-2026, xf: LAYAWAY: printed smaller than DOWN:)
+  const labSz=Math.min(...labels.map(v=>g.fitSize(v,lw,rh*.68,"bold"))), valSz=Math.min(...vals.map(v=>g.fitSize(fmt$(v),nw,rh*.88,"bold")));
   for(let i=0;i<3;i++){
     const yy=rowTop+i*rh;
-    epCell(g,"eLabel",labels[i],x+p,yy,lw,rh,rh*.68,accent,"center","bold");
-    epCell(g,roles[i],fmt$(vals[i]),x+p+lw,yy,nw,rh,rh*.88,ink,"center","bold");
+    epCell(g,"eLabel",labels[i],x+p,yy,lw,rh,labSz,accent,"center","bold");
+    epCell(g,roles[i],fmt$(vals[i]),x+p+lw,yy,nw,rh,valSz,ink,"center","bold");
     if(i<2){ g.role(""); g.rect(x+p,yy+rh,lw+nw,isElec?.85:1.2,isElec?C_HAIR:ink); }
   }
   // Vertical divider + unmistakable 3-line retail hook
@@ -2629,11 +2638,15 @@ function drawWideLayaway(g,x,y,t,s,kind){
   const yP=y+H*.735, pH=H*.265;
   g.role(""); g.rect(x,yP,W,pH,priceBg);
   g.role(""); g.rect(x,yP,W,1.4,accent);
-  epCell(g,"eLabel","OUR PRICE:",x+p,yP,lw,pH,pH*.52,ink,"center","bold");
-  epCell(g,"price",isElec?fmtC(t.price):fmtP(t.price),x+p+lw+iw*.02,yP,iw-lw-iw*.02,pH,pH*.88,ink,"center","bold");
+  // TVs: just the out-the-door price, centered (12-10-2026, xf). Monitors + Large Merchandise keep "OUR PRICE:".
+  if(kind==="tv") epCell(g,"price",fmtC(t.price),x+p,yP,iw,pH,pH*.88,ink,"center","bold");
+  else {
+    epCell(g,"eLabel","OUR PRICE:",x+p,yP,lw,pH,pH*.52,ink,"center","bold");
+    epCell(g,"price",isElec?fmtC(t.price):fmtP(t.price),x+p+lw+iw*.02,yP,iw-lw-iw*.02,pH,pH*.88,ink,"center","bold");
+  }
   g.role(""); g.lw(Math.max(1.1,W*.0038)); g.strokeRect(x,y,W,H,accent);
 }
-// Wall Gun Display (2 per landscape sheet, 10.5" x 4.0"):
+// Wall Gun Display (1 per landscape sheet, 10.5" x 4.0" x layout.wallScale tall; everything scales with H):
 // Built for behind-the-counter slatwall legibility (15-20 ft): color scheme IS the brand (no oval logo clutter),
 // full-width massive Make+Model & flanked Caliber, enormous yellow price band, crisp navy 3-col layaway bar, bold red Sales Tax Included!
 function drawWideWallDisplay(g,x,y,t,s){
@@ -3254,7 +3267,7 @@ function view(){
 let skips={};                                   // start spot per tag type (used sheets)
 function settings(kindId){
   const k=kindOf(kindId), z=TYPE.sizes[k.size]||TYPE.sizes[0];
-  return {W:z.w*72,H:z.h*72,portrait:z.orient==="portrait",skip:skips[k.id]||0,extrasFront:!!k.extrasOnFront,design:k.design||"",bigTop:k.bigTop|0,kindId:k.id};
+  return {W:z.w*72,H:sizeH(z)*72,top:!!z.top,portrait:z.orient==="portrait",skip:skips[k.id]||0,extrasFront:!!k.extrasOnFront,design:k.design||"",bigTop:k.bigTop|0,kindId:k.id};
 }
 const obs=new IntersectionObserver(es=>es.forEach(e=>{ const c=e.target;
   if(e.isIntersecting) drawCard(c); else if(c._cv){ c._cv.remove(); c._cv=null; } }),{rootMargin:"600px"});
